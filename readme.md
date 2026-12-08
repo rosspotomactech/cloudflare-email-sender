@@ -1,6 +1,6 @@
 # Cloudflare Email Sender for WordPress
 
-**Version:** 1.6.3
+**Version:** 1.6.4
 
 **Tested up to:** WordPress 7.0.1
 
@@ -187,6 +187,10 @@ If an email fails to send, check the WordPress `debug.log` or the diagnostic ale
 ---
 
 ## Changelog
+
+### 1.6.4
+* Fix: send the settings-page test email with a `Content-Type: text/html; charset=UTF-8` header so HTML renders properly instead of appearing as escaped markup.
+* Fix: match `text/html` case-insensitively and with parameters (e.g., `text/html; charset=UTF-8`) when returned from the `wp_mail_content_type` filter.
 
 ### 1.6.3
 * Security: escape plain-text emails with `esc_html()` before `nl2br()` when building the HTML part, preventing HTML injection from plain-text messages and keeping angle-bracketed URLs (such as WordPress password-reset links) intact.

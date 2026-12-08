@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cloudflare Email Sender
  * Description: Routes WordPress emails through the Cloudflare Email Service REST API.
- * Version: 1.6.3
+ * Version: 1.6.4
  * Tested up to: 7.0.2
  * Requires PHP: 7.4
  * Author: Potomac Technologies, LLC
@@ -397,8 +397,9 @@ if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			if ( is_email( $to_email ) ) {
 				$subject = 'Test Email: Cloudflare Email Sender';
 				$message = '<h1>Success!</h1><p>If you are reading this, your Cloudflare Email Service REST API configuration is working correctly in WordPress.</p>';
+				$headers = array( 'Content-Type: text/html; charset=UTF-8' );
 
-				$sent = wp_mail( $to_email, $subject, $message );
+				$sent = wp_mail( $to_email, $subject, $message, $headers );
 
 				if ( $sent ) {
 					$success_msg = 'Test email sent successfully to ' . esc_html( $to_email );
@@ -706,7 +707,7 @@ if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			$bcc_array       = array();
 
 			$content_type = apply_filters( 'wp_mail_content_type', 'text/plain' );
-			$is_html      = ( 'text/html' === $content_type );
+			$is_html      = ( false !== stripos( (string) $content_type, 'text/html' ) );
 
 			if ( ! empty( $headers ) ) {
 				if ( ! is_array( $headers ) ) {
