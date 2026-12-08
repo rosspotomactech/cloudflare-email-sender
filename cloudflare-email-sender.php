@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cloudflare Email Sender
  * Description: Routes WordPress emails through the Cloudflare Email Service REST API.
- * Version: 1.6.2
+ * Version: 1.6.3
  * Tested up to: 7.0.2
  * Requires PHP: 7.4
  * Author: Potomac Technologies, LLC
@@ -14,23 +14,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Require the library to allow for automatic updates
-	require 'plugin-update-checker/plugin-update-checker.php';
-	use YahnisElsts\PluginUpdateChecker\v6\PucFactory;
+use YahnisElsts\PluginUpdateChecker\v6\PucFactory;
 
-	// Initialize the update checker
-	$myUpdateChecker = PucFactory::buildUpdateChecker(
-		'https://github.com/rosspotomactech/cloudflare-email-sender',
-		__FILE__,
-		'cloudflare-email-sender'
-	);
+// Require the library to allow for automatic updates (admin, cron, and WP-CLI only)
+if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	$cf_email_puc_file = __DIR__ . '/plugin-update-checker/plugin-update-checker.php';
+	if ( file_exists( $cf_email_puc_file ) ) {
+		require_once $cf_email_puc_file;
 
-	// Install updates from the release ZIP built by the GitHub Action
-	$myUpdateChecker->getVcsApi()->enableReleaseAssets();
+		// Initialize the update checker
+		$myUpdateChecker = PucFactory::buildUpdateChecker(
+			'https://github.com/rosspotomactech/cloudflare-email-sender',
+			__FILE__,
+			'cloudflare-email-sender'
+		);
+
+		// Install updates from the release ZIP built by the GitHub Action
+		$myUpdateChecker->getVcsApi()->enableReleaseAssets();
+	}
+}
 
 	// Helper Function: Extracts pure email address from "Name <email@domain.com>" formats
 	if ( ! function_exists( 'cf_email_extract_pure_address' ) ) {
 		function cf_email_extract_pure_address( $string ) {
+			$string = (string) $string;
 			if ( preg_match( '/<([^>]+)>/', $string, $matches ) ) {
 				return sanitize_email( trim( $matches[1] ) );
 			}
@@ -41,8 +48,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 	// Helper Function: Removes CSS that can run script or import remote stylesheets from an email <style> block
 	if ( ! function_exists( 'cf_email_clean_css' ) ) {
 		function cf_email_clean_css( $css ) {
-			$css = preg_replace( '/@import[^;]*;?/i', '', $css );
-			$css = preg_replace( '/(expression\s*\(|behavior\s*:|-moz-binding\s*:|javascript\s*:)/i', '', $css );
+			$css = (string) $css;
+			$res = preg_replace( '/@import[^;]*;?/i', '', $css );
+			if ( null !== $res ) {
+				$css = $res;
+			}
+			$res = preg_replace( '/(expression\s*\(|behavior\s*:|-moz-binding\s*:|javascript\s*:)/i', '', $css );
+			if ( null !== $res ) {
+				$css = $res;
+			}
 			return $css;
 		}
 	}
@@ -191,7 +205,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			);
 			$sensitive = false;
 			foreach ( (array) $patterns as $pattern ) {
-				if ( '' !== $pattern && false !== stripos( $message, $pattern ) ) {
+				if ( '' !== $pattern && false !== stripos( (string) $message, $pattern ) ) {
 					$sensitive = true;
 					break;
 				}
@@ -378,7 +392,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		if ( isset( $_POST['cf_email_send_test'] ) && current_user_can( 'manage_options' ) ) {
 			check_admin_referer( 'cf_email_test_action', 'cf_email_test_nonce' );
 
-			$to_email = sanitize_email( $_POST['cf_email_test_to'] );
+			$to_email = isset( $_POST['cf_email_test_to'] ) ? sanitize_email( wp_unslash( $_POST['cf_email_test_to'] ) ) : '';
 
 			if ( is_email( $to_email ) ) {
 				$subject = 'Test Email: Cloudflare Email Sender';
@@ -667,7 +681,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				error_log( 'Cloudflare Email Sender: attachments are not supported by the Cloudflare Email Service API and were discarded for message "' . sanitize_text_field( $subject ) . '".' );
 			}
 
-			$to_array = is_array( $to ) ? $to : explode( ',', $to );
+			$to_array = is_array( $to ) ? $to : explode( ',', (string) $to );
 			$final_to = array();
 			foreach ( $to_array as $addr ) {
 				$clean_addr = cf_email_extract_pure_address( $addr );
@@ -714,7 +728,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 								$is_html = true;
 							}
 						} elseif ( $header_lower === 'reply-to' ) {
-							$parsed_reply_to = cf_email_extract_pure_address( $header_value );
+							$candidate_reply_to = cf_email_extract_pure_address( $header_value );
+							if ( is_email( $candidate_reply_to ) ) {
+								$parsed_reply_to = $candidate_reply_to;
+							}
 						} elseif ( $header_lower === 'cc' ) {
 							$cc_emails = explode( ',', $header_value );
 							foreach ( $cc_emails as $email ) {
@@ -765,8 +782,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 				}
 			}
 
-			$final_html = $is_html ? cf_email_kses_html( $message ) : wp_kses_post( nl2br( $message ) );
-			$final_text = $is_html ? wp_strip_all_tags( $message ) : $message;
+			$message_str = (string) $message;
+			$final_html  = $is_html ? cf_email_kses_html( $message_str ) : nl2br( esc_html( $message_str ) );
+			$final_text  = $is_html ? wp_strip_all_tags( $message_str ) : $message_str;
 
 			$settings_reply_to = sanitize_email( get_option( 'cf_email_reply_to' ) );
 			$force_override    = 1 === (int) get_option( 'cf_email_reply_to_override' );
@@ -778,12 +796,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 				$final_reply_to = $settings_reply_to;
 			}
 
-			$url = 'https://api.cloudflare.com/client/v4/accounts/' . sanitize_text_field( $account_id ) . '/email/sending/send';
+			$url = 'https://api.cloudflare.com/client/v4/accounts/' . rawurlencode( sanitize_text_field( (string) $account_id ) ) . '/email/sending/send';
 
 			$body = array(
 				'to'      => count( $final_to ) === 1 ? $final_to[0] : $final_to,
 				'from'    => $formatted_from,
-				'subject' => sanitize_text_field( $subject ),
+				'subject' => sanitize_text_field( (string) $subject ),
 				'html'    => $final_html,
 				'text'    => $final_text,
 			);
@@ -800,13 +818,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 				$body['bcc'] = array_values( array_unique( $bcc_array ) );
 			}
 
+			$json_body = wp_json_encode( $body );
+			if ( false === $json_body ) {
+				$error_msg = 'Failed to encode email payload as JSON.';
+				error_log( 'Cloudflare Email Sender: ' . $error_msg );
+				do_action( 'wp_mail_failed', new WP_Error( 'wp_mail_failed', $error_msg, $mail_data ) );
+				return false;
+			}
+
 			$args = array(
 				'method'  => 'POST',
 				'headers' => array(
 					'Authorization' => 'Bearer ' . sanitize_text_field( $api_token ),
 					'Content-Type'  => 'application/json',
 				),
-				'body'    => wp_json_encode( $body ),
+				'body'    => $json_body,
 				'timeout' => 15,
 			);
 
