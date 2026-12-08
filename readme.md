@@ -1,6 +1,6 @@
 # Cloudflare Email Sender for WordPress
 
-**Version:** 1.6.2
+**Version:** 1.6.3
 
 **Tested up to:** WordPress 7.0.1
 
@@ -187,6 +187,12 @@ If an email fails to send, check the WordPress `debug.log` or the diagnostic ale
 ---
 
 ## Changelog
+
+### 1.6.3
+* Security: escape plain-text emails with `esc_html()` before `nl2br()` when building the HTML part, preventing HTML injection from plain-text messages and keeping angle-bracketed URLs (such as WordPress password-reset links) intact.
+* Security: URL-encode the Cloudflare Account ID in the API endpoint path and validate parsed `Reply-To` headers with `is_email()`.
+* Security: unslash `$_POST['cf_email_test_to']` before sanitizing and add `uninstall.php` to remove all plugin options (including stored API credentials) when the plugin is deleted.
+* Fix: guard `wp_json_encode()` and `preg_replace()` failures, cast string inputs safely for PHP 8+, and load Plugin Update Checker only in admin, cron, and WP-CLI contexts.
 
 ### 1.6.2
 * Update: bundled Plugin Update Checker library upgraded from 5.7 to 6.0 (includes a Parsedown security update). No change to plugin behavior.
